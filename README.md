@@ -52,12 +52,15 @@ cd /var/www/html/gatekeeper/backend
 cp .env .env.local                 # then edit .env.local (see below)
 composer install
 mkdir -p var
-php bin/console doctrine:migrations:diff      # creates the first migration from the entities
-php bin/console doctrine:migrations:migrate -n
+php bin/console doctrine:migrations:migrate -n   # creates/updates the tables (applies committed migrations)
 
 # Apache runs as www-data and must be able to write var/ (see Troubleshooting)
 chown -R www-data:www-data var && chmod -R u+rwX,g+rwX var
 ```
+
+Requires the PHP `pdo_sqlite` extension (e.g. `apt install php-sqlite3`).
+
+> `doctrine:migrations:diff` is a development-only step: run it on your dev machine after changing an entity, commit the generated file in `backend/migrations/`, and run `migrate` on the server. Do not run it during server setup.
 
 `.env.local`:
 ```dotenv
