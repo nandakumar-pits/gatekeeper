@@ -1,0 +1,34 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    handle_all_throwables: true
+    session:
+        handler_id: session.handler.native_file
+        save_path: '%kernel.project_dir%/var/sessions/%kernel.environment%'
+        cookie_secure: auto
+        cookie_samesite: lax
+        cookie_httponly: true
+        name: GATEKEEPERSESSID
+        # 8 hours of inactivity logs the user out
+        gc_maxlifetime: 28800
+        cookie_lifetime: 0
+    php_errors:
+        log: true
+    rate_limiter:
+        otp_email:
+            policy: sliding_window
+            limit: 5
+            interval: '15 minutes'
+        otp_ip:
+            policy: sliding_window
+            limit: 20
+            interval: '15 minutes'
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file
+        # Rate limiter state lives in the app cache; keep it in memory for each test.
+        cache:
+            app: cache.adapter.array

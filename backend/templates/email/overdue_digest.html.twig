@@ -1,0 +1,21 @@
+{% extends 'email/base.html.twig' %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>The end date has passed for {{ requests|length == 1 ? 'this access' : 'these accesses' }}. Remove the access, then close the request in the app. You will get this email every day until you close {{ requests|length == 1 ? 'it' : 'them' }}.</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:14px;margin:16px 0;">
+    <tr style="text-align:left;color:#64748b;">
+      <th style="padding:6px 8px 6px 0;border-bottom:1px solid #e2e8f0;">Request</th>
+      <th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">User</th>
+      <th style="padding:6px 8px;border-bottom:1px solid #e2e8f0;">Access</th>
+      <th style="padding:6px 0 6px 8px;border-bottom:1px solid #e2e8f0;">Ended</th>
+    </tr>
+    {% for r in requests %}
+      <tr>
+        <td style="padding:6px 8px 6px 0;border-bottom:1px solid #f1f5f9;"><a href="{{ app_url }}/requests/{{ r.id }}">#{{ r.id }}</a></td>
+        <td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;">{{ r.requester.name }}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;">{{ r.application.name }} / {{ r.environment.name }}</td>
+        <td style="padding:6px 0 6px 8px;border-bottom:1px solid #f1f5f9;color:#b91c1c;">{{ r.endDate|date('d M Y') }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+{% endblock %}

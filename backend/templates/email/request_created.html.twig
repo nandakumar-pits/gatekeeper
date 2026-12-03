@@ -1,0 +1,9 @@
+{% extends 'email/base.html.twig' %}
+{% import 'email/_macros.html.twig' as m %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>{{ request.requester.name }} asks for access that you are responsible for.</p>
+  {{ m.summary(request) }}
+  {{ m.button(app_url ~ '/requests/' ~ request.id, 'Review the request') }}
+  <p style="color:#64748b;font-size:13px;">If you approve it, you will need to remove the access and close the request after {{ request.endDate|date('d M Y') }}.</p>
+{% endblock %}

@@ -1,0 +1,22 @@
+parameters:
+    app.admin_emails: '%env(ADMIN_EMAILS)%'
+    app.url: '%env(APP_URL)%'
+    app.otp_ttl_minutes: '%env(int:OTP_TTL_MINUTES)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $appUrl: '%app.url%'
+            string $adminEmails: '%app.admin_emails%'
+            int $otpTtlMinutes: '%app.otp_ttl_minutes%'
+            string $appSecret: '%kernel.secret%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/DependencyInjection/'
+            - '../src/Entity/'
+            - '../src/Enum/'
+            - '../src/Kernel.php'

@@ -1,0 +1,6 @@
+{% extends 'email/base.html.twig' %}
+{% block body %}
+  <p>Your login code is:</p>
+  <p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:16px 0;">{{ code }}</p>
+  <p>It works once and expires in {{ ttl }} minutes. If you did not try to log in, you can ignore this email.</p>
+{% endblock %}

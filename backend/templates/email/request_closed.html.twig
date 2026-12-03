@@ -1,0 +1,10 @@
+{% extends 'email/base.html.twig' %}
+{% import 'email/_macros.html.twig' as m %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>{{ request.closedBy.name }} closed your access to <strong>{{ request.application.name }}</strong> on <strong>{{ request.environment.name }}</strong>. The access has been removed. If you still need it, send a new request.</p>
+  {% if request.closeNote %}
+    <p style="background:#f8fafc;border-left:3px solid #cbd5e1;padding:8px 12px;white-space:pre-line;">{{ request.closeNote }}</p>
+  {% endif %}
+  {{ m.button(app_url ~ '/requests/' ~ request.id, 'View the request') }}
+{% endblock %}

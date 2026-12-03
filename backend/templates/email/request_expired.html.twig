@@ -1,0 +1,8 @@
+{% extends 'email/base.html.twig' %}
+{% import 'email/_macros.html.twig' as m %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>Your request was not approved before its end date ({{ request.endDate|date('d M Y') }}), so it has expired. If you still need the access, send a new request.</p>
+  {{ m.summary(request) }}
+  {{ m.button(app_url, 'Open GateKeeper') }}
+{% endblock %}

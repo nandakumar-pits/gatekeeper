@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Controller\Admin;
+
+use App\Controller\ApiController;
+use App\Entity\Application;
+use App\Entity\Environment;
+use App\Entity\Responsibility;
+use App\Http\JsonBody;
+use App\Http\Presenter;
+use App\Repository\AccessRequestRepository;
+use App\Repository\ApplicationRepository;
+use App\Repository\EnvironmentRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+/** Environments (local, uat, preview, production…) and applications (GitHub, phpMyAdmin…). */
+#[Route('/api/admin')]
+class CatalogAdminController extends ApiController
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly Presenter $presenter,
+        private readonly EnvironmentRepository $environments,
+        private readonly ApplicationRepository $applications,
+        private readonly AccessRequestRepository $requests,
+    ) {
+    }
+
+    #[Route('/environments', methods: ['GET'])]
+    public function environments(): JsonResponse
+    {
+        return $this->json(['environments' => array_map($this->presenter->environment(...), $this->environments->findAllOrdered())]);
+    }
+
+    #[Route('/environments', methods: ['POST'])]
+    public function createEnvironment(Request $request): JsonResponse
+    {
+        $body = JsonBody::from($request);
+        $name = $body->string('name', max: 64);
+        $this->assertUnique($this->environments->findOneBy(['name' => $name]), null, 'environment');
+        $env = new Environment($name, $body->int('sortOrder', false) ?? 0);
+        $env->setActive($body->bool('isActive', true));
+        $this->em->persist($env);
+        $this->em->flush();
+
+        return $this->json(['environment' => $this->presenter->environment($env)], Response::HTTP_CREATED);
+    }
+
+    #[Route('/environments/{id<\d+>}', methods: ['PUT'])]
+    public function updateEnvironment(int $id, Request $request): JsonResponse
+    {
+        $env = $this->found($this->environments->find($id), 'Environment');
+        $body = JsonBody::from($request);
+        if ($body->has('name')) {
+            $name = $body->string('name', max: 64);
+            $this->assertUnique($this->environments->findOneBy(['name' => $name]), $env, 'environment');
+            $env->setName($name);
+        }
+        if ($body->has('sortOrder')) {
+            $env->setSortOrder($body->int('sortOrder'));
+        }
+        if ($body->has('isActive')) {
+            $env->setActive($body->bool('isActive', $env->isActive()));
+        }
+        $this->em->flush();
+
+        return $this->json(['environment' => $this->presenter->environment($env)]);
+    }
+
+    #[Route('/environments/{id<\d+>}', methods: ['DELETE'])]
+    public function deleteEnvironment(int $id): JsonResponse
+    {
+        $env = $this->found($this->environments->find($id), 'Environment');
+        if ($this->requests->countReferencing('environment', $env) > 0) {
+            throw new ConflictHttpException('This environment has requests. Deactivate it instead, so the history stays.');
+        }
+        $this->em->createQuery('DELETE FROM '.Responsibility::class.' r WHERE r.environment = :x')->setParameter('x', $env)->execute();
+        $this->em->remove($env);
+        $this->em->flush();
+
+        return $this->json(['ok' => true]);
+    }
+
+    #[Route('/applications', methods: ['GET'])]
+    public function applications(): JsonResponse
+    {
+        return $this->json(['applications' => array_map($this->presenter->application(...), $this->applications->findAllOrdered())]);
+    }
+
+    #[Route('/applications', methods: ['POST'])]
+    public function createApplication(Request $request): JsonResponse
+    {
+        $body = JsonBody::from($request);
+        $name = $body->string('name', max: 120);
+        $this->assertUnique($this->applications->findOneBy(['name' => $name]), null, 'application');
+        $app = new Application($name);
+        $app->setDescription($body->string('description', false, 2000));
+        $app->setUrl($body->string('url', false, 255));
+        $app->setActive($body->bool('isActive', true));
+        $this->em->persist($app);
+        $this->em->flush();
+
+        return $this->json(['application' => $this->presenter->application($app)], Response::HTTP_CREATED);
+    }
+
+    #[Route('/applications/{id<\d+>}', methods: ['PUT'])]
+    public function updateApplication(int $id, Request $request): JsonResponse
+    {
+        $app = $this->found($this->applications->find($id), 'Application');
+        $body = JsonBody::from($request);
+        if ($body->has('name')) {
+            $name = $body->string('name', max: 120);
+            $this->assertUnique($this->applications->findOneBy(['name' => $name]), $app, 'application');
+            $app->setName($name);
+        }
+        if ($body->has('description')) {
+            $app->setDescription($body->string('description', false, 2000));
+        }
+        if ($body->has('url')) {
+            $app->setUrl($body->string('url', false, 255));
+        }
+        if ($body->has('isActive')) {
+            $app->setActive($body->bool('isActive', $app->isActive()));
+        }
+        $this->em->flush();
+
+        return $this->json(['application' => $this->presenter->application($app)]);
+    }
+
+    #[Route('/applications/{id<\d+>}', methods: ['DELETE'])]
+    public function deleteApplication(int $id): JsonResponse
+    {
+        $app = $this->found($this->applications->find($id), 'Application');
+        if ($this->requests->countReferencing('application', $app) > 0) {
+            throw new ConflictHttpException('This application has requests. Deactivate it instead, so the history stays.');
+        }
+        $this->em->createQuery('DELETE FROM '.Responsibility::class.' r WHERE r.application = :x')->setParameter('x', $app)->execute();
+        $this->em->remove($app);
+        $this->em->flush();
+
+        return $this->json(['ok' => true]);
+    }
+
+    private function assertUnique(?object $existing, ?object $self, string $what): void
+    {
+        if ($existing !== null && $existing !== $self) {
+            throw new ConflictHttpException(sprintf('An %s with this name already exists.', $what));
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{% extends 'email/base.html.twig' %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>An admin made you responsible for <strong>{{ requests[0].application.name }}</strong> on <strong>{{ requests[0].environment.name }}</strong>. These open requests are now yours:</p>
+  <ul style="padding-left:20px;">
+    {% for r in requests %}
+      <li style="margin:6px 0;"><a href="{{ app_url }}/requests/{{ r.id }}">#{{ r.id }}</a>: {{ r.requester.name }}, {{ r.status.value }}, until {{ r.endDate|date('d M Y') }}</li>
+    {% endfor %}
+  </ul>
+{% endblock %}
