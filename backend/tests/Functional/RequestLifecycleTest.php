@@ -274,6 +274,48 @@ class RequestLifecycleTest extends ApiTestCase
         self::assertSame('Carol B', $back['user']['name']);
     }
 
+    public function testOnlyTheRequesterCanEditAPendingRequest(): void
+    {
+        $this->loginAs('alice@example.com');
+        $id = $this->requestAccess()['request']['id'];
+        self::assertTrue($this->api('GET', "/api/requests/$id")['request']['can']['edit']);
+
+        $res = $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-12-20', 'description' => '  New reason  ']);
+        self::assertResponseIsSuccessful();
+        self::assertSame('2026-12-20', $res['request']['endDate']);
+        self::assertSame('New reason', $res['request']['description']);
+        $last = end($res['request']['events']);
+        self::assertSame('edited', $last['action']);
+        self::assertStringContainsString('2026-12-10 → 2026-12-20', $last['note']);
+        // The environment and application stay, and so does the responsible person.
+        self::assertSame('uat', $res['request']['environment']['name']);
+        self::assertSame('Bob', $res['request']['approver']['name']);
+
+        // Saving without changes adds no history; bad input is refused.
+        $count = \count($res['request']['events']);
+        $same = $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-12-20', 'description' => 'New reason']);
+        self::assertCount($count, $same['request']['events']);
+        $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-01-01', 'description' => 'x']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-12-20', 'description' => ' ']);
+        self::assertResponseStatusCodeSame(422);
+
+        // Not the responsible person, not another user, not even an admin.
+        foreach (['bob@example.com', 'carol@example.com', 'admin@example.com'] as $other) {
+            $this->loginAs($other);
+            $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-12-21', 'description' => 'hijack']);
+            self::assertTrue(\in_array($this->client->getResponse()->getStatusCode(), [403], true), $other);
+        }
+
+        // Once decided, it can no longer be edited.
+        $this->loginAs('bob@example.com');
+        $this->api('POST', "/api/requests/$id/approve");
+        $this->loginAs('alice@example.com');
+        self::assertFalse($this->api('GET', "/api/requests/$id")['request']['can']['edit']);
+        $this->api('PUT', "/api/requests/$id", ['endDate' => '2026-12-25', 'description' => 'late change']);
+        self::assertResponseStatusCodeSame(409);
+    }
+
     public function testRequesterAndResponsiblePersonCanComment(): void
     {
         $this->loginAs('alice@example.com');
@@ -282,11 +324,15 @@ class RequestLifecycleTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame('Need it for FG-123', $res['request']['comments'][0]['body']);
         self::assertSame('Alice', $res['request']['comments'][0]['author']['name']);
+        self::assertCount(1, $this->mailsTo('bob@example.com', 'New comment'), 'The responsible person is told');
+        self::assertSame([], $this->mailsTo('alice@example.com', 'New comment'), 'The author is not');
+        self::assertStringContainsString('Need it for FG-123', $this->mailsTo('bob@example.com', 'New comment')[0]->getHtmlBody());
 
         $this->loginAs('bob@example.com');
         $res = $this->api('POST', "/api/requests/$id/comments", ['comment' => 'Which database?']);
         self::assertResponseStatusCodeSame(201);
         self::assertSame(['Alice', 'Bob'], array_column(array_column($res['request']['comments'], 'author'), 'name'));
+        self::assertCount(1, $this->mailsTo('alice@example.com', 'New comment'), 'The requester is told');
         self::assertTrue($this->api('GET', "/api/requests/$id")['request']['can']['comment']);
 
         $this->api('POST', "/api/requests/$id/comments", ['comment' => '   ']);

@@ -91,6 +91,7 @@ class Presenter
                 'close' => $this->requests->canClose($request, $viewer),
                 'cancel' => $this->requests->canCancel($request, $viewer),
                 'comment' => $this->requests->canComment($request, $viewer),
+                'edit' => $this->requests->canEdit($request, $viewer),
             ],
         ];
 

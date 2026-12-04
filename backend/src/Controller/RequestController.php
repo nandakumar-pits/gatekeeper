@@ -87,6 +87,17 @@ class RequestController extends ApiController
         return $this->json(['request' => $this->presenter->request($request, $this->currentUser(), true)]);
     }
 
+    #[Route('/requests/{id<\d+>}', methods: ['PUT'])]
+    public function edit(int $id, Request $httpRequest): JsonResponse
+    {
+        $request = $this->load($id);
+        $user = $this->currentUser();
+        $body = JsonBody::from($httpRequest);
+        $this->service->edit($request, $user, $body->string('endDate', max: 10), $body->string('description', max: AccessRequestService::MAX_DESCRIPTION));
+
+        return $this->json(['request' => $this->presenter->request($request, $user, true)]);
+    }
+
     #[Route('/requests/{id<\d+>}/comments', methods: ['POST'])]
     public function comment(int $id, Request $httpRequest): JsonResponse
     {

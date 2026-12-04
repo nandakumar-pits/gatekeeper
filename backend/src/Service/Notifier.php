@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\AccessRequest;
+use App\Entity\RequestComment;
 use App\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
@@ -43,6 +44,15 @@ class Notifier
     public function requestDecided(AccessRequest $request): void
     {
         $this->send($request->getRequester(), sprintf('Your access request was %s: %s on %s', $request->getStatus()->value, $request->getApplication()->getName(), $request->getEnvironment()->getName()), 'email/request_decided.html.twig', $request);
+    }
+
+    public function commentAdded(RequestComment $comment, User $recipient): void
+    {
+        $request = $comment->getRequest();
+        $this->deliver($recipient, sprintf('New comment on %s on %s from %s', $request->getApplication()->getName(), $request->getEnvironment()->getName(), $comment->getAuthor()->getName()), 'email/request_comment.html.twig', [
+            'request' => $request,
+            'comment' => $comment,
+        ]);
     }
 
     public function requestClosed(AccessRequest $request): void

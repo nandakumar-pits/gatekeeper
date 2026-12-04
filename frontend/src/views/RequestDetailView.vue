@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { formatDate, formatDateTime, get, post } from '../api'
+import { formatDate, formatDateTime, get, post, put } from '../api'
 import type { AccessRequest } from '../types'
 import Alert from '../components/Alert.vue'
 import ActionDialog from '../components/ActionDialog.vue'
@@ -11,6 +11,34 @@ const props = defineProps<{ id: number }>()
 const request = ref<AccessRequest | null>(null)
 const error = ref('')
 const done = ref('')
+const editing = ref(false)
+const edit = ref({ description: '', endDate: '' })
+const saving = ref(false)
+const editError = ref('')
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+
+function startEdit() {
+  if (!request.value) return
+  edit.value = { description: request.value.description, endDate: request.value.endDate.slice(0, 10) }
+  editError.value = ''
+  editing.value = true
+}
+
+async function saveEdit() {
+  if (!request.value) return
+  saving.value = true
+  editError.value = ''
+  try {
+    request.value = (await put<{ request: AccessRequest }>(`/api/requests/${request.value.id}`, edit.value)).request
+    editing.value = false
+    done.value = 'Request updated.'
+  } catch (e: any) {
+    editError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
+
 const comment = ref('')
 const commenting = ref(false)
 const commentError = ref('')
@@ -53,6 +81,7 @@ const actionLabels: Record<string, string> = {
   reassigned: 'Moved to another responsible person',
   reminded: 'Reminder email sent',
   deleted: 'Deleted by an admin',
+  edited: 'Edited by the requester',
 }
 
 onMounted(load)
@@ -84,21 +113,39 @@ watch(() => props.id, load)
         <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt class="text-slate-500">Requested by</dt><dd class="text-slate-900">{{ request.requester.name }} <span class="text-slate-500">({{ request.requester.email }})</span></dd></div>
           <div><dt class="text-slate-500">Responsible</dt><dd class="text-slate-900">{{ request.approver.name }}</dd></div>
-          <div><dt class="text-slate-500">Needed until</dt><dd class="text-slate-900" :class="{ 'font-semibold text-red-700': request.overdue }">{{ formatDate(request.endDate) }}</dd></div>
+          <div v-if="!editing"><dt class="text-slate-500">Needed until</dt><dd class="text-slate-900" :class="{ 'font-semibold text-red-700': request.overdue }">{{ formatDate(request.endDate) }}</dd></div>
           <div><dt class="text-slate-500">Requested on</dt><dd class="text-slate-900">{{ formatDateTime(request.createdAt) }}</dd></div>
           <div v-if="request.application.url" class="sm:col-span-2">
             <dt class="text-slate-500">Application URL</dt>
             <dd><a :href="request.application.url" target="_blank" rel="noopener noreferrer" class="text-brand-700 hover:underline">{{ request.application.url }}</a></dd>
           </div>
-          <div class="sm:col-span-2"><dt class="text-slate-500">Reason</dt><dd class="whitespace-pre-line text-slate-900">{{ request.description }}</dd></div>
+          <div v-if="!editing" class="sm:col-span-2"><dt class="text-slate-500">Reason</dt><dd class="whitespace-pre-line text-slate-900">{{ request.description }}</dd></div>
           <div v-if="request.decisionNote" class="sm:col-span-2"><dt class="text-slate-500">Decision note</dt><dd class="whitespace-pre-line text-slate-900">{{ request.decisionNote }}</dd></div>
           <div v-if="request.closeNote" class="sm:col-span-2"><dt class="text-slate-500">Close note</dt><dd class="whitespace-pre-line text-slate-900">{{ request.closeNote }}</dd></div>
         </dl>
 
-        <div v-if="request.can.approve || request.can.reject || request.can.close || request.can.cancel || request.can.delete" class="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+        <form v-if="editing" class="mt-4 space-y-3 sm:col-span-2" @submit.prevent="saveEdit">
+          <Alert v-if="editError">{{ editError }}</Alert>
+          <div>
+            <label class="label" for="edit-end">Needed until</label>
+            <input id="edit-end" v-model="edit.endDate" type="date" required :min="today" class="input" />
+          </div>
+          <div>
+            <label class="label" for="edit-desc">Reason</label>
+            <textarea id="edit-desc" v-model="edit.description" required rows="4" maxlength="2000" class="input" />
+          </div>
+          <p class="text-xs text-slate-500">The environment and application cannot change. Cancel this request and make a new one for that.</p>
+          <div class="flex gap-2">
+            <button class="btn-primary" :disabled="saving">Save changes</button>
+            <button type="button" class="btn-secondary" @click="editing = false">Cancel</button>
+          </div>
+        </form>
+
+        <div v-if="!editing && (request.can.approve || request.can.reject || request.can.close || request.can.cancel || request.can.delete || request.can.edit)" class="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           <button v-if="request.can.approve" class="btn-success" @click="actions.ask(request, 'approve')">Approve</button>
           <button v-if="request.can.reject" class="btn-secondary" @click="actions.ask(request, 'reject')">Reject</button>
           <button v-if="request.can.close" class="btn-danger" @click="actions.ask(request, 'close')">Access removed: close request</button>
+          <button v-if="request.can.edit" class="btn-secondary" @click="startEdit">Edit request</button>
           <button v-if="request.can.cancel" class="btn-secondary" @click="actions.ask(request, 'cancel')">Cancel my request</button>
           <button v-if="request.can.delete" class="btn-secondary ml-auto text-red-700" @click="actions.ask(request, 'delete')">Delete request</button>
         </div>

@@ -169,6 +169,13 @@ class AccessRequest
     }
 
     /** Approved access whose end date has passed and that has not been closed yet. */
+    public function edit(string $description, \DateTimeImmutable $endDate, \DateTimeImmutable $now): void
+    {
+        $this->description = $description;
+        $this->endDate = $endDate;
+        $this->updatedAt = $now;
+    }
+
     public function isOverdue(\DateTimeImmutable $today): bool
     {
         return $this->status === RequestStatus::Approved && $this->endDate < $today->setTime(0, 0);

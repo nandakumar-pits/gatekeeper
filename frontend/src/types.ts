@@ -69,7 +69,7 @@ export interface AccessRequest {
   createdAt: string
   deletedAt: string | null
   deletedBy: UserRef | null
-  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean; delete: boolean; comment: boolean }
+  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean; delete: boolean; comment: boolean; edit: boolean }
   events?: RequestEvent[]
   comments?: RequestComment[]
 }

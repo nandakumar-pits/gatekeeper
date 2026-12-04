@@ -13,4 +13,5 @@ enum RequestAction: string
     case Reassigned = 'reassigned';
     case Reminded = 'reminded';
     case Deleted = 'deleted';
+    case Edited = 'edited';
 }

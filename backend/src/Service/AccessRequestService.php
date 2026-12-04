@@ -58,21 +58,8 @@ class AccessRequestService
             throw new UnprocessableEntityHttpException(sprintf('No one is responsible for %s on %s yet. Ask an admin to assign someone.', $application->getName(), $environment->getName()));
         }
 
-        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $endDate, $this->today()->getTimezone());
-        if ($end === false || $end->format('Y-m-d') !== $endDate) {
-            throw new UnprocessableEntityHttpException('End date must be a date (YYYY-MM-DD).');
-        }
-        if ($end < $this->today()) {
-            throw new UnprocessableEntityHttpException('End date cannot be in the past.');
-        }
-
-        $description = trim($description);
-        if ($description === '') {
-            throw new UnprocessableEntityHttpException('Describe why you need this access.');
-        }
-        if (mb_strlen($description) > self::MAX_DESCRIPTION) {
-            throw new UnprocessableEntityHttpException(sprintf('Description is limited to %d characters.', self::MAX_DESCRIPTION));
-        }
+        $end = $this->parseEndDate($endDate);
+        $description = $this->cleanDescription($description);
 
         if ($this->requests->findOpenDuplicate($requester, $environment, $application) !== null) {
             throw new ConflictHttpException(sprintf('You already have an open request for %s on %s.', $application->getName(), $environment->getName()));
@@ -87,6 +74,67 @@ class AccessRequestService
         $this->notifier->requestCreated($request);
 
         return $request;
+    }
+
+    private function parseEndDate(string $endDate): \DateTimeImmutable
+    {
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $endDate, $this->today()->getTimezone());
+        if ($end === false || $end->format('Y-m-d') !== $endDate) {
+            throw new UnprocessableEntityHttpException('End date must be a date (YYYY-MM-DD).');
+        }
+        if ($end < $this->today()) {
+            throw new UnprocessableEntityHttpException('End date cannot be in the past.');
+        }
+
+        return $end;
+    }
+
+    private function cleanDescription(string $description): string
+    {
+        $description = trim($description);
+        if ($description === '') {
+            throw new UnprocessableEntityHttpException('Describe why you need this access.');
+        }
+        if (mb_strlen($description) > self::MAX_DESCRIPTION) {
+            throw new UnprocessableEntityHttpException(sprintf('Description is limited to %d characters.', self::MAX_DESCRIPTION));
+        }
+
+        return $description;
+    }
+
+    /** Only the requester, and only while nobody has decided yet: a decided request is what the approver agreed to. */
+    public function canEdit(AccessRequest $request, User $actor): bool
+    {
+        return !$request->isDeleted() && $request->getStatus() === RequestStatus::Pending && $this->same($actor, $request->getRequester());
+    }
+
+    /** Changes the reason and end date. The environment and application cannot change: cancel and request again. */
+    public function edit(AccessRequest $request, User $actor, string $endDate, string $description): void
+    {
+        if (!$this->same($actor, $request->getRequester())) {
+            throw new AccessDeniedHttpException('Only the requester can edit this request.');
+        }
+        if (!$this->canEdit($request, $actor)) {
+            throw new ConflictHttpException('Only pending requests can be edited.');
+        }
+
+        $end = $this->parseEndDate($endDate);
+        $description = $this->cleanDescription($description);
+
+        $changes = [];
+        if ($end != $request->getEndDate()) {
+            $changes[] = sprintf('End date: %s → %s', $request->getEndDate()->format('Y-m-d'), $end->format('Y-m-d'));
+        }
+        if ($description !== $request->getDescription()) {
+            $changes[] = 'Reason updated';
+        }
+        if ($changes === []) {
+            return;
+        }
+
+        $request->edit($description, $end, $this->clock->now());
+        $this->log($request, $actor, RequestAction::Edited, implode("\n", $changes));
+        $this->em->flush();
     }
 
     /** Admins can decide any request; otherwise only the approver, also when they requested the access themselves. */
@@ -146,6 +194,17 @@ class AccessRequestService
         $comment = new RequestComment($request, $actor, $body, $this->clock->now());
         $request->addComment($comment);
         $this->em->flush();
+
+        // Tell the other people on the request. The author is never emailed about their own comment.
+        $recipients = [];
+        foreach ([$request->getRequester(), $request->getApprover()] as $person) {
+            if (!$this->same($person, $actor) && $person->isActive() && !$person->isDeleted()) {
+                $recipients[$person->getId()] = $person;
+            }
+        }
+        foreach ($recipients as $person) {
+            $this->notifier->commentAdded($comment, $person);
+        }
 
         return $comment;
     }

@@ -1,0 +1,9 @@
+{% extends 'email/base.html.twig' %}
+{% import 'email/_macros.html.twig' as m %}
+{% block body %}
+  <p>Hi {{ recipient.name }},</p>
+  <p>{{ comment.author.name }} commented on this access request:</p>
+  <p style="background:#f8fafc;border-left:3px solid #cbd5e1;padding:8px 12px;white-space:pre-line;">{{ comment.body }}</p>
+  {{ m.summary(request) }}
+  {{ m.button(app_url ~ '/requests/' ~ request.id, 'View and reply') }}
+{% endblock %}
