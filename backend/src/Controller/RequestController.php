@@ -31,7 +31,7 @@ class RequestController extends ApiController
     {
         $byEnv = [];
         foreach ($responsibilities->findAllWithRelations() as $r) {
-            if (!$r->getEnvironment()->isActive() || !$r->getApplication()->isActive()) {
+            if (!$r->getEnvironment()->isActive() || !$r->getApplication()->isActive() || !$r->getApplication()->appliesTo($r->getEnvironment())) {
                 continue;
             }
             $byEnv[$r->getEnvironment()->getId()][] = $this->presenter->application($r->getApplication()) + [

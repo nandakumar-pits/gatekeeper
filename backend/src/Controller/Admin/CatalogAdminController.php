@@ -11,11 +11,13 @@ use App\Http\Presenter;
 use App\Repository\AccessRequestRepository;
 use App\Repository\ApplicationRepository;
 use App\Repository\EnvironmentRepository;
+use App\Repository\ResponsibilityRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** Environments (local, uat, preview, production…) and applications (GitHub, phpMyAdmin…). */
@@ -28,6 +30,7 @@ class CatalogAdminController extends ApiController
         private readonly EnvironmentRepository $environments,
         private readonly ApplicationRepository $applications,
         private readonly AccessRequestRepository $requests,
+        private readonly ResponsibilityRepository $responsibilities,
     ) {
     }
 
@@ -79,6 +82,15 @@ class CatalogAdminController extends ApiController
         if ($this->requests->countReferencing('environment', $env) > 0) {
             throw new ConflictHttpException('This environment has requests. Deactivate it instead, so the history stays.');
         }
+        foreach ($this->applications->findAll() as $app) {
+            $envs = $app->getEnvironments();
+            if (\in_array($env, $envs, true)) {
+                if (\count($envs) === 1) {
+                    throw new ConflictHttpException(sprintf('%s is only available on this environment. Change its environments first.', $app->getName()));
+                }
+                $app->setEnvironments(array_filter($envs, static fn (Environment $e) => $e !== $env));
+            }
+        }
         $this->em->createQuery('DELETE FROM '.Responsibility::class.' r WHERE r.environment = :x')->setParameter('x', $env)->execute();
         $this->em->remove($env);
         $this->em->flush();
@@ -102,6 +114,7 @@ class CatalogAdminController extends ApiController
         $app->setDescription($body->string('description', false, 2000));
         $app->setUrl($body->string('url', false, 255));
         $app->setActive($body->bool('isActive', true));
+        $app->setEnvironments($this->chosenEnvironments($body));
         $this->em->persist($app);
         $this->em->flush();
 
@@ -127,6 +140,10 @@ class CatalogAdminController extends ApiController
         if ($body->has('isActive')) {
             $app->setActive($body->bool('isActive', $app->isActive()));
         }
+        if ($body->has('environmentIds')) {
+            $app->setEnvironments($this->chosenEnvironments($body));
+            $this->dropResponsibilitiesOutside($app);
+        }
         $this->em->flush();
 
         return $this->json(['application' => $this->presenter->application($app)]);
@@ -144,6 +161,40 @@ class CatalogAdminController extends ApiController
         $this->em->flush();
 
         return $this->json(['ok' => true]);
+    }
+
+    /**
+     * The environments picked for an application. An empty list means all environments.
+     *
+     * @return list<Environment>
+     */
+    private function chosenEnvironments(JsonBody $body): array
+    {
+        $ids = array_values(array_unique($body->intList('environmentIds')));
+        $found = $ids === [] ? [] : $this->environments->findBy(['id' => $ids]);
+        if (\count($found) !== \count($ids)) {
+            throw new UnprocessableEntityHttpException('Unknown environment.');
+        }
+
+        return $found;
+    }
+
+    /** Responsible people for environments the application no longer belongs to are removed, unless requests are open. */
+    private function dropResponsibilitiesOutside(Application $app): void
+    {
+        $outside = [];
+        foreach ($this->responsibilities->findBy(['application' => $app]) as $responsibility) {
+            if ($app->appliesTo($responsibility->getEnvironment())) {
+                continue;
+            }
+            if ($this->requests->findOpenFor($responsibility->getEnvironment(), $app) !== []) {
+                throw new ConflictHttpException(sprintf('There are open requests for %s on %s. Close them or keep that environment.', $app->getName(), $responsibility->getEnvironment()->getName()));
+            }
+            $outside[] = $responsibility;
+        }
+        foreach ($outside as $responsibility) {
+            $this->em->remove($responsibility);
+        }
     }
 
     private function assertUnique(?object $existing, ?object $self, string $what): void

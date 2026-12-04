@@ -45,6 +45,45 @@ class RequestLifecycleTest extends ApiTestCase
         self::assertSame('Bob', $catalog['environments'][0]['applications'][0]['approver']['name']);
     }
 
+    public function testApplicationLimitedToEnvironments(): void
+    {
+        $admin = 'admin@example.com';
+        $this->loginAs($admin);
+        // Limit PhpMyAdmin to production: uat (which has a responsible person) no longer applies.
+        $res = $this->api('PUT', '/api/admin/applications/'.$this->pma, ['environmentIds' => [$this->prod]]);
+        self::assertSame([$this->prod], $res['application']['environmentIds']);
+
+        // The uat responsibility was dropped, and assigning one on uat is refused.
+        $matrix = $this->api('GET', '/api/admin/responsibilities');
+        self::assertSame([], $matrix['assignments']);
+        $carol = $this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'carol@example.com']);
+        $this->api('PUT', '/api/admin/responsibilities', ['environmentId' => $this->uat, 'applicationId' => $this->pma, 'userId' => $carol->getId()]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', '/api/admin/responsibilities', ['environmentId' => $this->prod, 'applicationId' => $this->pma, 'userId' => $carol->getId()]);
+        self::assertResponseIsSuccessful();
+
+        $this->loginAs('alice@example.com');
+        $catalog = $this->api('GET', '/api/catalog');
+        self::assertSame(['production'], array_column($catalog['environments'], 'name'));
+        $this->requestAccess(env: $this->uat);
+        self::assertResponseStatusCodeSame(422);
+        $this->requestAccess(env: $this->prod);
+        self::assertResponseStatusCodeSame(201);
+    }
+
+    public function testApplicationWithNoEnvironmentsAppliesToAll(): void
+    {
+        $this->loginAs('admin@example.com');
+        $this->api('PUT', '/api/admin/applications/'.$this->pma, ['environmentIds' => [$this->prod]]);
+        $res = $this->api('PUT', '/api/admin/applications/'.$this->pma, ['environmentIds' => []]);
+        self::assertSame([], $res['application']['environmentIds']);
+
+        $created = $this->api('POST', '/api/admin/applications', ['name' => 'GitHub', 'environmentIds' => [$this->uat]]);
+        self::assertSame([$this->uat], $created['application']['environmentIds']);
+        $this->api('POST', '/api/admin/applications', ['name' => 'Jira', 'environmentIds' => [99999]]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testFullLifecycle(): void
     {
         $this->loginAs('alice@example.com');

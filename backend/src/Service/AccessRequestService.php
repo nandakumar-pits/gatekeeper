@@ -47,6 +47,9 @@ class AccessRequestService
         if ($environment === null || $application === null || !$environment->isActive() || !$application->isActive()) {
             throw new UnprocessableEntityHttpException('Choose an active environment and application.');
         }
+        if (!$application->appliesTo($environment)) {
+            throw new UnprocessableEntityHttpException(sprintf('%s is not available on %s.', $application->getName(), $environment->getName()));
+        }
 
         $responsibility = $this->responsibilities->findOneFor($environment, $application);
         if ($responsibility === null) {
@@ -177,6 +180,9 @@ class AccessRequestService
         }
         if ($user !== null && !$user->isActive()) {
             throw new UnprocessableEntityHttpException('Choose an active user.');
+        }
+        if ($user !== null && !$application->appliesTo($environment)) {
+            throw new UnprocessableEntityHttpException(sprintf('%s is not available on %s.', $application->getName(), $environment->getName()));
         }
 
         $responsibility = $this->responsibilities->findOneFor($environment, $application);

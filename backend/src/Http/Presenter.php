@@ -54,6 +54,8 @@ class Presenter
             'description' => $application->getDescription(),
             'url' => $application->getUrl(),
             'isActive' => $application->isActive(),
+            /** Empty = all environments. */
+            'environmentIds' => array_map(static fn (Environment $e) => $e->getId(), $application->getEnvironments()),
         ];
     }
 

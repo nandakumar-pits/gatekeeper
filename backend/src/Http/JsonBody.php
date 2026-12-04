@@ -74,6 +74,27 @@ final class JsonBody
         return (int) $value;
     }
 
+    /** @return list<int> A missing key or null gives an empty list. */
+    public function intList(string $key): array
+    {
+        $value = $this->data[$key] ?? null;
+        if ($value === null) {
+            return [];
+        }
+        if (!\is_array($value)) {
+            throw new UnprocessableEntityHttpException(sprintf('"%s" must be a list of numbers.', $key));
+        }
+        $out = [];
+        foreach ($value as $item) {
+            if (filter_var($item, \FILTER_VALIDATE_INT) === false) {
+                throw new UnprocessableEntityHttpException(sprintf('"%s" must be a list of numbers.', $key));
+            }
+            $out[] = (int) $item;
+        }
+
+        return $out;
+    }
+
     public function bool(string $key, bool $default): bool
     {
         $value = $this->data[$key] ?? null;

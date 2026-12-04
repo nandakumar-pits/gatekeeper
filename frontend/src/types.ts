@@ -27,6 +27,8 @@ export interface Application {
   description: string | null
   url: string | null
   isActive: boolean
+  /** Empty means the application exists in every environment. */
+  environmentIds: number[]
 }
 
 export type Status = 'pending' | 'approved' | 'rejected' | 'closed' | 'cancelled' | 'expired'

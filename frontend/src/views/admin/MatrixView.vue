@@ -87,11 +87,13 @@ function row(env: Environment, app: Application): Row {
 const envSearch = ref('')
 const onlyUnassigned = ref(false)
 
-const activeApps = computed(() => applications.value.filter((a) => a.isActive))
+// An application with no environments chosen exists in all of them.
+const appliesTo = (app: Application, env: Environment) => app.environmentIds.length === 0 || app.environmentIds.includes(env.id)
 
 function coverage(env: Environment) {
-  const done = activeApps.value.filter((a) => assigned.value[key(env.id, a.id)]).length
-  return { done, total: activeApps.value.length }
+  const apps = applications.value.filter((a) => a.isActive && appliesTo(a, env))
+  const done = apps.filter((a) => assigned.value[key(env.id, a.id)]).length
+  return { done, total: apps.length }
 }
 
 const envList = computed(() => {
@@ -107,6 +109,7 @@ const envRows = computed<Row[]>(() => {
   const env = selectedEnv.value
   if (!env) return []
   return applications.value
+    .filter((app) => appliesTo(app, env))
     .map((app) => row(env, app))
     .filter((r) => !onlyUnassigned.value || r.userId === null)
     .sort((a, b) => Number(b.app.isActive) - Number(a.app.isActive))
@@ -126,6 +129,7 @@ const groups = computed<Group[]>(() => {
 
   for (const env of environments.value) {
     for (const app of applications.value) {
+      if (!appliesTo(app, env)) continue
       const r = row(env, app)
       if (r.userId !== null && matches(r)) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r])
     }
