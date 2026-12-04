@@ -12,7 +12,7 @@ const route = useRoute()
 const router = useRouter()
 
 const statuses = ['pending', 'approved', 'overdue', 'rejected', 'closed', 'cancelled', 'expired']
-const filterKeys = ['environment', 'application', 'user', 'approver', 'status', 'from', 'to', 'q'] as const
+const filterKeys = ['environment', 'application', 'user', 'approver', 'status', 'from', 'to', 'q', 'includeDeleted'] as const
 type Filters = Record<(typeof filterKeys)[number], string>
 
 const filters = reactive<Filters>(Object.fromEntries(filterKeys.map((k) => [k, typeof route.query[k] === 'string' ? route.query[k] : ''])) as Filters)
@@ -124,13 +124,17 @@ onMounted(async () => {
         <label class="label" for="f-q">Search</label>
         <input id="f-q" v-model.lazy="filters.q" type="search" placeholder="Name, email or reason" class="input" />
       </div>
-      <div class="flex justify-end sm:col-span-2 lg:col-span-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-4">
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+          <input v-model="filters.includeDeleted" type="checkbox" true-value="1" false-value="" class="rounded border-slate-300" />
+          Include deleted requests
+        </label>
         <button class="btn-secondary" @click="resetFilters">Clear filters</button>
       </div>
     </div>
 
     <Alert v-if="error || actions.error.value">{{ error || actions.error.value }}</Alert>
-    <RequestTable :requests="requests" empty="No requests match these filters." @action="actions.ask" />
+    <RequestTable :requests="requests" :hide-actions="[]" empty="No requests match these filters." @action="actions.ask" />
 
     <div class="flex items-center justify-between text-sm text-slate-600">
       <span>{{ total }} request{{ total === 1 ? '' : 's' }}</span>

@@ -6,6 +6,7 @@ use App\Controller\ApiController;
 use App\Entity\Application;
 use App\Entity\Environment;
 use App\Entity\Responsibility;
+use App\Entity\SoftDeletable;
 use App\Http\JsonBody;
 use App\Http\Presenter;
 use App\Repository\AccessRequestRepository;
@@ -13,6 +14,7 @@ use App\Repository\ApplicationRepository;
 use App\Repository\EnvironmentRepository;
 use App\Repository\ResponsibilityRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +33,7 @@ class CatalogAdminController extends ApiController
         private readonly ApplicationRepository $applications,
         private readonly AccessRequestRepository $requests,
         private readonly ResponsibilityRepository $responsibilities,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -45,8 +48,11 @@ class CatalogAdminController extends ApiController
     {
         $body = JsonBody::from($request);
         $name = $body->string('name', max: 64);
-        $this->assertUnique($this->environments->findOneBy(['name' => $name]), null, 'environment');
-        $env = new Environment($name, $body->int('sortOrder', false) ?? 0);
+        $existing = $this->environments->findOneBy(['name' => $name]);
+        $this->assertUnique($existing, null, 'environment', allowDeleted: true);
+        $env = $existing ?? new Environment($name);
+        $env->restore();
+        $env->setSortOrder($body->int('sortOrder', false) ?? 0);
         $env->setActive($body->bool('isActive', true));
         $this->em->persist($env);
         $this->em->flush();
@@ -79,8 +85,8 @@ class CatalogAdminController extends ApiController
     public function deleteEnvironment(int $id): JsonResponse
     {
         $env = $this->found($this->environments->find($id), 'Environment');
-        if ($this->requests->countReferencing('environment', $env) > 0) {
-            throw new ConflictHttpException('This environment has requests. Deactivate it instead, so the history stays.');
+        if ($this->requests->countOpenReferencing('environment', $env) > 0) {
+            throw new ConflictHttpException('This environment has open requests. Close or cancel them first.');
         }
         foreach ($this->applications->findAll() as $app) {
             $envs = $app->getEnvironments();
@@ -92,7 +98,8 @@ class CatalogAdminController extends ApiController
             }
         }
         $this->em->createQuery('DELETE FROM '.Responsibility::class.' r WHERE r.environment = :x')->setParameter('x', $env)->execute();
-        $this->em->remove($env);
+        $env->setActive(false);
+        $env->markDeleted($this->clock->now());
         $this->em->flush();
 
         return $this->json(['ok' => true]);
@@ -109,8 +116,10 @@ class CatalogAdminController extends ApiController
     {
         $body = JsonBody::from($request);
         $name = $body->string('name', max: 120);
-        $this->assertUnique($this->applications->findOneBy(['name' => $name]), null, 'application');
-        $app = new Application($name);
+        $existing = $this->applications->findOneBy(['name' => $name]);
+        $this->assertUnique($existing, null, 'application', allowDeleted: true);
+        $app = $existing ?? new Application($name);
+        $app->restore();
         $app->setDescription($body->string('description', false, 2000));
         $app->setUrl($body->string('url', false, 255));
         $app->setActive($body->bool('isActive', true));
@@ -153,11 +162,12 @@ class CatalogAdminController extends ApiController
     public function deleteApplication(int $id): JsonResponse
     {
         $app = $this->found($this->applications->find($id), 'Application');
-        if ($this->requests->countReferencing('application', $app) > 0) {
-            throw new ConflictHttpException('This application has requests. Deactivate it instead, so the history stays.');
+        if ($this->requests->countOpenReferencing('application', $app) > 0) {
+            throw new ConflictHttpException('This application has open requests. Close or cancel them first.');
         }
         $this->em->createQuery('DELETE FROM '.Responsibility::class.' r WHERE r.application = :x')->setParameter('x', $app)->execute();
-        $this->em->remove($app);
+        $app->setActive(false);
+        $app->markDeleted($this->clock->now());
         $this->em->flush();
 
         return $this->json(['ok' => true]);
@@ -197,8 +207,11 @@ class CatalogAdminController extends ApiController
         }
     }
 
-    private function assertUnique(?object $existing, ?object $self, string $what): void
+    private function assertUnique(?object $existing, ?object $self, string $what, bool $allowDeleted = false): void
     {
+        if ($allowDeleted && $existing instanceof SoftDeletable && $existing->isDeleted()) {
+            return;
+        }
         if ($existing !== null && $existing !== $self) {
             throw new ConflictHttpException(sprintf('An %s with this name already exists.', $what));
         }

@@ -43,7 +43,7 @@ const save = () =>
     reset()
   })
 const toggle = (a: Application) => run(() => put(`/api/admin/applications/${a.id}`, { isActive: !a.isActive }))
-const remove = (a: Application) => confirm(`Delete ${a.name}?`) && run(() => del(`/api/admin/applications/${a.id}`))
+const remove = (a: Application) => confirm(`Delete ${a.name}? It is hidden and no longer available for new requests. Existing requests keep their history.`) && run(() => del(`/api/admin/applications/${a.id}`))
 
 onMounted(load)
 </script>

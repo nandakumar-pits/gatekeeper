@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Doctrine\SoftDeletedRequestFilter;
 use App\Entity\AccessRequest;
 use App\Entity\Application;
 use App\Entity\Environment;
@@ -129,6 +130,39 @@ class AccessRequestRepository extends ServiceEntityRepository
             ->getQuery()->getResult();
     }
 
+    /** Pending or approved requests for an environment, application or user. */
+    public function countOpenReferencing(string $field, object $entity): int
+    {
+        if (!\in_array($field, ['environment', 'application', 'requester', 'approver'], true)) {
+            throw new \InvalidArgumentException('Unknown field '.$field);
+        }
+
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.'.$field.' = :x')
+            ->andWhere('r.status IN (:open)')
+            ->setParameter('x', $entity)
+            ->setParameter('open', array_map(static fn (RequestStatus $s) => $s->value, RequestStatus::open()))
+            ->getQuery()->getSingleScalarResult();
+    }
+
+    /** Runs $fn with soft-deleted requests visible. */
+    public function withDeleted(callable $fn): mixed
+    {
+        $filters = $this->getEntityManager()->getFilters();
+        $wasEnabled = $filters->isEnabled(SoftDeletedRequestFilter::NAME);
+        if ($wasEnabled) {
+            $filters->disable(SoftDeletedRequestFilter::NAME);
+        }
+        try {
+            return $fn();
+        } finally {
+            if ($wasEnabled) {
+                $filters->enable(SoftDeletedRequestFilter::NAME);
+            }
+        }
+    }
+
     public function countReferencing(string $field, object $entity): int
     {
         if (!\in_array($field, ['environment', 'application', 'requester', 'approver'], true)) {
@@ -139,12 +173,16 @@ class AccessRequestRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param array{environment?: ?int, application?: ?int, user?: ?int, approver?: ?int, status?: ?string, overdue?: bool, from?: ?\DateTimeImmutable, to?: ?\DateTimeImmutable, q?: ?string} $filters
+     * @param array{environment?: ?int, application?: ?int, user?: ?int, approver?: ?int, status?: ?string, includeDeleted?: bool, overdue?: bool, from?: ?\DateTimeImmutable, to?: ?\DateTimeImmutable, q?: ?string} $filters
      *
      * @return array{items: list<AccessRequest>, total: int}
      */
     public function search(array $filters, \DateTimeImmutable $today, int $page = 1, ?int $perPage = 25): array
     {
+        if (!empty($filters['includeDeleted'])) {
+            return $this->withDeleted(fn () => $this->search([...$filters, 'includeDeleted' => false], $today, $page, $perPage));
+        }
+
         $qb = $this->baseQuery()->orderBy('r.createdAt', 'DESC')->addOrderBy('r.id', 'DESC');
 
         if (!empty($filters['environment'])) {

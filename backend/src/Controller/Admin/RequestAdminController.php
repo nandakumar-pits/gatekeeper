@@ -44,6 +44,15 @@ class RequestAdminController extends ApiController
         ]);
     }
 
+    #[Route('/{id<\d+>}', methods: ['DELETE'])]
+    public function delete(int $id): JsonResponse
+    {
+        $request = $this->found($this->requests->find($id), 'Request');
+        $this->service->delete($request, $this->currentUser());
+
+        return $this->json(['ok' => true]);
+    }
+
     #[Route('/export', methods: ['GET'])]
     public function export(Request $request): Response
     {
@@ -52,7 +61,7 @@ class RequestAdminController extends ApiController
 
         $response = new StreamedResponse(function () use ($items, $today): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['ID', 'Environment', 'Application', 'Requester', 'Requester email', 'Responsible', 'Status', 'Overdue', 'End date', 'Description', 'Requested at', 'Decided at', 'Decision note', 'Closed at', 'Close note', 'Reminders'], escape: '');
+            fputcsv($out, ['ID', 'Environment', 'Application', 'Requester', 'Requester email', 'Responsible', 'Status', 'Overdue', 'End date', 'Description', 'Requested at', 'Decided at', 'Decision note', 'Closed at', 'Close note', 'Reminders', 'Deleted at'], escape: '');
             foreach ($items as $r) {
                 fputcsv($out, [
                     $r->getId(),
@@ -71,6 +80,7 @@ class RequestAdminController extends ApiController
                     $r->getClosedAt()?->format('Y-m-d H:i'),
                     self::safeCell($r->getCloseNote()),
                     $r->getReminderCount(),
+                    $r->getDeletedAt()?->format('Y-m-d H:i'),
                 ], escape: '');
             }
             fclose($out);
@@ -85,7 +95,9 @@ class RequestAdminController extends ApiController
     #[Route('/export-iso', methods: ['GET'])]
     public function exportIso(Request $request): Response
     {
+        // The ISO register never includes deleted requests.
         $filters = $this->filters($request);
+        $filters['includeDeleted'] = false;
         $today = $this->service->today();
         $items = $this->requests->search($filters, $today, perPage: null)['items'];
 
@@ -135,6 +147,7 @@ class RequestAdminController extends ApiController
             'from' => $date($q->getString('from')),
             'to' => $date($q->getString('to')),
             'q' => trim($q->getString('q')) ?: null,
+            'includeDeleted' => $q->getBoolean('includeDeleted'),
         ];
     }
 }

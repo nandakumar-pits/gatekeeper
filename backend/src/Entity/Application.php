@@ -9,8 +9,10 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: ApplicationRepository::class)]
-class Application
+class Application implements SoftDeletable
 {
+    use SoftDeletes;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

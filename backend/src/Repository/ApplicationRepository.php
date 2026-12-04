@@ -17,6 +17,6 @@ class ApplicationRepository extends ServiceEntityRepository
     /** @return list<Application> */
     public function findAllOrdered(): array
     {
-        return $this->createQueryBuilder('a')->orderBy('a.name', 'ASC')->getQuery()->getResult();
+        return $this->createQueryBuilder('a')->where('a.deletedAt IS NULL')->orderBy('a.name', 'ASC')->getQuery()->getResult();
     }
 }

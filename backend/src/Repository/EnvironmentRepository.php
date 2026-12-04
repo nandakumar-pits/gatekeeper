@@ -17,6 +17,6 @@ class EnvironmentRepository extends ServiceEntityRepository
     /** @return list<Environment> */
     public function findAllOrdered(): array
     {
-        return $this->createQueryBuilder('e')->orderBy('e.sortOrder', 'ASC')->addOrderBy('e.name', 'ASC')->getQuery()->getResult();
+        return $this->createQueryBuilder('e')->where('e.deletedAt IS NULL')->orderBy('e.sortOrder', 'ASC')->addOrderBy('e.name', 'ASC')->getQuery()->getResult();
     }
 }

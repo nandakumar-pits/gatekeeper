@@ -22,6 +22,6 @@ class UserRepository extends ServiceEntityRepository
     /** @return list<User> */
     public function findAllOrdered(): array
     {
-        return $this->createQueryBuilder('u')->orderBy('u.name', 'ASC')->getQuery()->getResult();
+        return $this->createQueryBuilder('u')->where('u.deletedAt IS NULL')->orderBy('u.name', 'ASC')->getQuery()->getResult();
     }
 }

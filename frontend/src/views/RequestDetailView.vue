@@ -23,7 +23,7 @@ async function load() {
 
 const actions = useRequestActions((updated) => {
   request.value = updated
-  done.value = `Request ${updated.status}.`
+  done.value = updated.deletedAt ? 'Request deleted.' : `Request ${updated.status}.`
 })
 
 const actionLabels: Record<string, string> = {
@@ -35,6 +35,7 @@ const actionLabels: Record<string, string> = {
   expired: 'Expired without a decision',
   reassigned: 'Moved to another responsible person',
   reminded: 'Reminder email sent',
+  deleted: 'Deleted by an admin',
 }
 
 onMounted(load)
@@ -55,9 +56,10 @@ watch(() => props.id, load)
             <p class="text-sm text-slate-500">Request #{{ request.id }}</p>
             <h1 class="text-xl font-semibold text-slate-900">{{ request.application.name }} on {{ request.environment.name }}</h1>
           </div>
-          <StatusBadge :status="request.status" :overdue="request.overdue" />
+          <StatusBadge :status="request.status" :overdue="request.overdue && !request.deletedAt" :deleted="!!request.deletedAt" />
         </div>
 
+        <Alert v-if="request.deletedAt" class="mb-4">Deleted on {{ formatDateTime(request.deletedAt) }}<template v-if="request.deletedBy"> by {{ request.deletedBy.name }}</template>. It is hidden from lists unless an admin includes deleted requests.</Alert>
         <Alert v-if="request.overdue && request.can.close" class="mb-4">
           The end date has passed. Remove {{ request.requester.name }}'s access, then close this request.
         </Alert>
@@ -76,11 +78,12 @@ watch(() => props.id, load)
           <div v-if="request.closeNote" class="sm:col-span-2"><dt class="text-slate-500">Close note</dt><dd class="whitespace-pre-line text-slate-900">{{ request.closeNote }}</dd></div>
         </dl>
 
-        <div v-if="request.can.approve || request.can.reject || request.can.close || request.can.cancel" class="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+        <div v-if="request.can.approve || request.can.reject || request.can.close || request.can.cancel || request.can.delete" class="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           <button v-if="request.can.approve" class="btn-success" @click="actions.ask(request, 'approve')">Approve</button>
           <button v-if="request.can.reject" class="btn-secondary" @click="actions.ask(request, 'reject')">Reject</button>
           <button v-if="request.can.close" class="btn-danger" @click="actions.ask(request, 'close')">Access removed: close request</button>
           <button v-if="request.can.cancel" class="btn-secondary" @click="actions.ask(request, 'cancel')">Cancel my request</button>
+          <button v-if="request.can.delete" class="btn-secondary ml-auto text-red-700" @click="actions.ask(request, 'delete')">Delete request</button>
         </div>
       </div>
 

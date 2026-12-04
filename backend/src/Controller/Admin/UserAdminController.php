@@ -44,10 +44,14 @@ class UserAdminController extends ApiController
     {
         $body = JsonBody::from($request);
         $email = $this->validEmail($body->string('email', max: 180));
-        if ($this->users->findOneByEmail($email) !== null) {
+        $existing = $this->users->findOneByEmail($email);
+        if ($existing !== null && !$existing->isDeleted()) {
             throw new ConflictHttpException('A user with this email already exists.');
         }
-        $user = new User($email, $body->string('name', max: 120), $clock->now());
+        // Adding a deleted user's email again brings that user back, keeping their history.
+        $user = $existing ?? new User($email, $body->string('name', max: 120), $clock->now());
+        $user->restore();
+        $user->setName($body->string('name', max: 120));
         $user->setActive($body->bool('isActive', true));
         $this->em->persist($user);
         $this->em->flush();
@@ -80,18 +84,19 @@ class UserAdminController extends ApiController
         return $this->json(['user' => $this->presenter->user($user)]);
     }
 
-    /** Only users without any history can be deleted; deactivate the others. */
+    /** Soft delete: the user disappears and cannot log in, but their requests keep showing their name. */
     #[Route('/{id<\d+>}', methods: ['DELETE'])]
-    public function delete(int $id, AccessRequestRepository $requests, ResponsibilityRepository $responsibilities): JsonResponse
+    public function delete(int $id, AccessRequestRepository $requests, ResponsibilityRepository $responsibilities, ClockInterface $clock): JsonResponse
     {
         $user = $this->found($this->users->find($id), 'User');
         if ($user === $this->currentUser()) {
             throw new ConflictHttpException('You cannot delete yourself.');
         }
-        if ($requests->countReferencing('requester', $user) > 0 || $requests->countReferencing('approver', $user) > 0 || $responsibilities->countForUser($user) > 0) {
-            throw new ConflictHttpException('This user has requests or responsibilities. Deactivate the user instead, so the history stays.');
+        if ($requests->countOpenReferencing('requester', $user) > 0 || $requests->countOpenReferencing('approver', $user) > 0 || $responsibilities->countForUser($user) > 0) {
+            throw new ConflictHttpException('This user has open requests or is a responsible person. Close the requests and assign someone else first.');
         }
-        $this->em->remove($user);
+        $user->setActive(false);
+        $user->markDeleted($clock->now());
         $this->em->flush();
 
         return $this->json(['ok' => true]);

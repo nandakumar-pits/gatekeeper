@@ -13,6 +13,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_access_request_status_end', columns: ['status', 'end_date'])]
 class AccessRequest
 {
+    use SoftDeletes;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -98,6 +100,21 @@ class AccessRequest
         $this->createdAt = $now;
         $this->updatedAt = $now;
         $this->events = new ArrayCollection();
+    }
+
+    #[ORM\ManyToOne]
+    private ?User $deletedBy = null;
+
+    public function getDeletedBy(): ?User
+    {
+        return $this->deletedBy;
+    }
+
+    public function softDelete(User $by, \DateTimeImmutable $at): void
+    {
+        $this->deletedBy = $by;
+        $this->markDeleted($at);
+        $this->updatedAt = $at;
     }
 
     public function getId(): ?int

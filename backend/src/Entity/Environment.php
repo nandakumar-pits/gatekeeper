@@ -6,8 +6,10 @@ use App\Repository\EnvironmentRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: EnvironmentRepository::class)]
-class Environment
+class Environment implements SoftDeletable
 {
+    use SoftDeletes;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

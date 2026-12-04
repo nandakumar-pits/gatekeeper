@@ -106,7 +106,8 @@ class RequestController extends ApiController
 
     private function load(int $id): AccessRequest
     {
-        $request = $this->found($this->requests->find($id), 'Request');
+        $user = $this->currentUser();
+        $request = $this->found($user->isAdmin() ? $this->requests->withDeleted(fn () => $this->requests->find($id)) : $this->requests->find($id), 'Request');
         if (!$this->service->canView($request, $this->currentUser())) {
             throw new AccessDeniedHttpException('You are not the requester or the responsible person for this request.');
         }

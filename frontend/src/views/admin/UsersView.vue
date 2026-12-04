@@ -48,7 +48,7 @@ async function toggle(u: AdminUser) {
 }
 
 async function remove(u: AdminUser) {
-  if (!confirm(`Delete ${u.name}?`)) return
+  if (!confirm(`Delete ${u.name}? They can no longer log in. Their requests keep their history.`)) return
   error.value = ''
   try {
     await del(`/api/admin/users/${u.id}`)

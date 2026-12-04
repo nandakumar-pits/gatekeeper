@@ -9,8 +9,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
-class User implements UserInterface, EquatableInterface
+class User implements UserInterface, EquatableInterface, SoftDeletable
 {
+    use SoftDeletes;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

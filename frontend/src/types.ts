@@ -60,7 +60,9 @@ export interface AccessRequest {
   reminderCount: number
   lastReminderAt: string | null
   createdAt: string
-  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean }
+  deletedAt: string | null
+  deletedBy: UserRef | null
+  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean; delete: boolean }
   events?: RequestEvent[]
 }
 

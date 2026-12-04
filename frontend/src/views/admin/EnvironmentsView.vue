@@ -38,7 +38,7 @@ const save = () =>
     reset()
   })
 const toggle = (e: Environment) => run(() => put(`/api/admin/environments/${e.id}`, { isActive: !e.isActive }))
-const remove = (e: Environment) => confirm(`Delete ${e.name}?`) && run(() => del(`/api/admin/environments/${e.id}`))
+const remove = (e: Environment) => confirm(`Delete ${e.name}? It is hidden and no longer available for new requests. Existing requests keep their history.`) && run(() => del(`/api/admin/environments/${e.id}`))
 
 onMounted(load)
 </script>

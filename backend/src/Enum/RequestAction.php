@@ -12,4 +12,5 @@ enum RequestAction: string
     case Expired = 'expired';
     case Reassigned = 'reassigned';
     case Reminded = 'reminded';
+    case Deleted = 'deleted';
 }

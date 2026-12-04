@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Entity\SoftDeletable;
 use App\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -27,7 +28,7 @@ abstract class ApiController extends AbstractController
      */
     protected function found(?object $entity, string $what = 'Item'): object
     {
-        if ($entity === null) {
+        if ($entity === null || ($entity instanceof SoftDeletable && $entity->isDeleted())) {
             throw new NotFoundHttpException($what.' not found.');
         }
 

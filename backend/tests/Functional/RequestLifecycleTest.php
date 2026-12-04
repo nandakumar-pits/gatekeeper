@@ -248,12 +248,104 @@ class RequestLifecycleTest extends ApiTestCase
         self::assertStringContainsString('PhpMyAdmin', $this->client->getInternalResponse()->getContent());
     }
 
-    public function testDeletingAUserWithHistoryIsRefused(): void
+    public function testDeletingAUserWithOpenWorkIsRefusedButHistoryUsersCanBeSoftDeleted(): void
     {
+        $this->loginAs('alice@example.com');
+        $this->requestAccess();
         $this->loginAs('admin@example.com');
         $users = array_column($this->api('GET', '/api/admin/users')['users'], 'id', 'email');
+        // Bob is the responsible person (and has an open request): refused.
         $this->api('DELETE', '/api/admin/users/'.$users['bob@example.com']);
         self::assertResponseStatusCodeSame(409);
+
+        // Carol has nothing: soft-deleted, gone from the list and unable to log in.
+        $this->api('DELETE', '/api/admin/users/'.$users['carol@example.com']);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('carol@example.com', array_column($this->api('GET', '/api/admin/users')['users'], 'id', 'email'));
+        self::assertNotNull($this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'carol@example.com']), 'The row stays');
+        $this->client->getCookieJar()->clear();
+        $this->api('POST', '/api/auth/request-otp', ['email' => 'carol@example.com']);
+        self::assertSame([], $this->mailsTo('carol@example.com'), 'No login code for a deleted user');
+
+        // Adding the same email again brings the user back.
+        $this->loginAs('admin@example.com');
+        $back = $this->api('POST', '/api/admin/users', ['email' => 'carol@example.com', 'name' => 'Carol B']);
+        self::assertSame($users['carol@example.com'], $back['user']['id']);
+        self::assertSame('Carol B', $back['user']['name']);
+    }
+
+    public function testAdminSoftDeletesARequest(): void
+    {
+        $this->loginAs('alice@example.com');
+        $id = $this->requestAccess()['request']['id'];
+        $this->api('DELETE', "/api/admin/requests/$id");
+        self::assertResponseStatusCodeSame(403, 'Only admins');
+
+        $this->loginAs('admin@example.com');
+        $this->api('DELETE', "/api/admin/requests/$id");
+        self::assertResponseIsSuccessful();
+
+        self::assertCount(0, $this->api('GET', '/api/admin/requests')['requests'], 'Hidden by default');
+        $with = $this->api('GET', '/api/admin/requests?includeDeleted=1');
+        self::assertCount(1, $with['requests']);
+        self::assertNotNull($with['requests'][0]['deletedAt']);
+        self::assertSame('admin@example.com', $with['requests'][0]['deletedBy']['email']);
+        self::assertFalse($with['requests'][0]['can']['approve']);
+        // The filter is back on after the query.
+        self::assertCount(0, $this->api('GET', '/api/admin/requests')['requests']);
+        // An admin can still open it; deleting twice is a 404.
+        $this->api('GET', "/api/requests/$id");
+        self::assertResponseIsSuccessful();
+        $this->api('DELETE', "/api/admin/requests/$id");
+        self::assertResponseStatusCodeSame(404);
+
+        // The requester no longer sees it, and can request the same access again.
+        $this->loginAs('alice@example.com');
+        self::assertCount(0, $this->api('GET', '/api/requests/mine')['requests']);
+        $this->api('GET', "/api/requests/$id");
+        self::assertResponseStatusCodeSame(404);
+        $this->requestAccess();
+        self::assertResponseStatusCodeSame(201);
+
+        // The CSV export follows the same checkbox.
+        $this->loginAs('admin@example.com');
+        $this->client->request('GET', '/api/admin/requests/export');
+        self::assertSame(1, substr_count($this->client->getInternalResponse()->getContent(), "\n") - 1, 'Only the new request');
+        $this->client->request('GET', '/api/admin/requests/export?includeDeleted=1');
+        $csv = $this->client->getInternalResponse()->getContent();
+        self::assertSame(2, substr_count($csv, "\n") - 1, 'Deleted one included');
+    }
+
+    public function testEnvironmentsAndApplicationsAreSoftDeleted(): void
+    {
+        $this->loginAs('alice@example.com');
+        $this->requestAccess();
+        $this->loginAs('admin@example.com');
+        // Open request: refused.
+        $this->api('DELETE', '/api/admin/applications/'.$this->pma);
+        self::assertResponseStatusCodeSame(409);
+        $this->api('DELETE', '/api/admin/environments/'.$this->uat);
+        self::assertResponseStatusCodeSame(409);
+
+        // Production has no requests: soft-deleted, hidden, can be added again.
+        $this->api('DELETE', '/api/admin/environments/'.$this->prod);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['uat'], array_column($this->api('GET', '/api/admin/environments')['environments'], 'name'));
+        $this->api('PUT', '/api/admin/environments/'.$this->prod, ['name' => 'x']);
+        self::assertResponseStatusCodeSame(404);
+        $back = $this->api('POST', '/api/admin/environments', ['name' => 'production']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame($this->prod, $back['environment']['id']);
+
+        // Close the request, then the application can go; the request keeps its application.
+        $id = $this->api('GET', '/api/admin/requests')['requests'][0]['id'];
+        $this->api('POST', "/api/requests/$id/approve");
+        $this->api('POST', "/api/requests/$id/close");
+        $this->api('DELETE', '/api/admin/applications/'.$this->pma);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->api('GET', '/api/admin/applications')['applications']);
+        self::assertSame('PhpMyAdmin', $this->api('GET', '/api/admin/requests')['requests'][0]['application']['name']);
+        self::assertSame([], $this->api('GET', '/api/catalog')['environments']);
     }
 
     public function testIsoRegisterExport(): void

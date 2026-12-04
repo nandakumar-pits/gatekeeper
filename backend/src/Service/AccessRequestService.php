@@ -90,19 +90,36 @@ class AccessRequestService
     /** Admins can decide any request; otherwise only the approver, also when they requested the access themselves. */
     public function canDecide(AccessRequest $request, User $actor): bool
     {
-        return $request->getStatus() === RequestStatus::Pending
+        return !$request->isDeleted() && $request->getStatus() === RequestStatus::Pending
             && ($actor->isAdmin() || $this->same($actor, $request->getApprover()));
     }
 
     public function canClose(AccessRequest $request, User $actor): bool
     {
-        return $request->getStatus() === RequestStatus::Approved
+        return !$request->isDeleted() && $request->getStatus() === RequestStatus::Approved
             && ($actor->isAdmin() || $this->same($actor, $request->getApprover()));
     }
 
     public function canCancel(AccessRequest $request, User $actor): bool
     {
-        return $request->getStatus() === RequestStatus::Pending && $this->same($actor, $request->getRequester());
+        return !$request->isDeleted() && $request->getStatus() === RequestStatus::Pending && $this->same($actor, $request->getRequester());
+    }
+
+    public function canDelete(AccessRequest $request, User $actor): bool
+    {
+        return !$request->isDeleted() && $actor->isAdmin();
+    }
+
+    /** Hides a request from everyone but admins who ask for deleted ones. The row and its history stay. */
+    public function delete(AccessRequest $request, User $actor): void
+    {
+        if (!$this->canDelete($request, $actor)) {
+            throw new AccessDeniedHttpException('Only an admin can delete a request.');
+        }
+
+        $request->softDelete($actor, $this->clock->now());
+        $this->log($request, $actor, RequestAction::Deleted, null);
+        $this->em->flush();
     }
 
     public function canView(AccessRequest $request, User $actor): bool

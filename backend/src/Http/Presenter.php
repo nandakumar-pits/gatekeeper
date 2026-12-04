@@ -81,7 +81,10 @@ class Presenter
             'reminderCount' => $request->getReminderCount(),
             'lastReminderAt' => $this->dateTime($request->getLastReminderAt()),
             'createdAt' => $this->dateTime($request->getCreatedAt()),
+            'deletedAt' => $this->dateTime($request->getDeletedAt()),
+            'deletedBy' => $this->user($request->getDeletedBy()),
             'can' => [
+                'delete' => $this->requests->canDelete($request, $viewer),
                 'approve' => $this->requests->canDecide($request, $viewer),
                 'reject' => $this->requests->canDecide($request, $viewer),
                 'close' => $this->requests->canClose($request, $viewer),
