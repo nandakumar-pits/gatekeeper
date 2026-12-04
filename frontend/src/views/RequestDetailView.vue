@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { formatDate, formatDateTime, get } from '../api'
+import { formatDate, formatDateTime, get, post } from '../api'
 import type { AccessRequest } from '../types'
 import Alert from '../components/Alert.vue'
 import ActionDialog from '../components/ActionDialog.vue'
@@ -11,6 +11,9 @@ const props = defineProps<{ id: number }>()
 const request = ref<AccessRequest | null>(null)
 const error = ref('')
 const done = ref('')
+const comment = ref('')
+const commenting = ref(false)
+const commentError = ref('')
 
 async function load() {
   error.value = ''
@@ -18,6 +21,20 @@ async function load() {
     request.value = (await get<{ request: AccessRequest }>(`/api/requests/${props.id}`)).request
   } catch (e: any) {
     error.value = e.message
+  }
+}
+
+async function addComment() {
+  if (!request.value || comment.value.trim() === '') return
+  commenting.value = true
+  commentError.value = ''
+  try {
+    request.value = (await post<{ request: AccessRequest }>(`/api/requests/${request.value.id}/comments`, { comment: comment.value })).request
+    comment.value = ''
+  } catch (e: any) {
+    commentError.value = e.message
+  } finally {
+    commenting.value = false
   }
 }
 
@@ -85,6 +102,23 @@ watch(() => props.id, load)
           <button v-if="request.can.cancel" class="btn-secondary" @click="actions.ask(request, 'cancel')">Cancel my request</button>
           <button v-if="request.can.delete" class="btn-secondary ml-auto text-red-700" @click="actions.ask(request, 'delete')">Delete request</button>
         </div>
+      </div>
+
+      <div class="card p-6">
+        <h2 class="mb-3 font-medium text-slate-800">Comments</h2>
+        <ul v-if="request.comments?.length" class="mb-4 space-y-3">
+          <li v-for="c in request.comments" :key="c.id" class="rounded-md bg-slate-50 p-3 text-sm">
+            <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ c.author.name }}</span> · {{ formatDateTime(c.createdAt) }}</p>
+            <p class="mt-1 whitespace-pre-line text-slate-900">{{ c.body }}</p>
+          </li>
+        </ul>
+        <p v-else class="mb-4 text-sm text-slate-500">No comments yet.</p>
+        <form v-if="request.can.comment" class="space-y-2" @submit.prevent="addComment">
+          <Alert v-if="commentError">{{ commentError }}</Alert>
+          <label class="label" for="new-comment">Add a comment</label>
+          <textarea id="new-comment" v-model="comment" rows="3" maxlength="2000" class="input" />
+          <div class="flex justify-end"><button class="btn-primary" :disabled="commenting || comment.trim() === ''">Add comment</button></div>
+        </form>
       </div>
 
       <div class="card p-6">

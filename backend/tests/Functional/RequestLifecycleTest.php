@@ -274,6 +274,43 @@ class RequestLifecycleTest extends ApiTestCase
         self::assertSame('Carol B', $back['user']['name']);
     }
 
+    public function testRequesterAndResponsiblePersonCanComment(): void
+    {
+        $this->loginAs('alice@example.com');
+        $id = $this->requestAccess()['request']['id'];
+        $res = $this->api('POST', "/api/requests/$id/comments", ['comment' => '  Need it for FG-123  ']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('Need it for FG-123', $res['request']['comments'][0]['body']);
+        self::assertSame('Alice', $res['request']['comments'][0]['author']['name']);
+
+        $this->loginAs('bob@example.com');
+        $res = $this->api('POST', "/api/requests/$id/comments", ['comment' => 'Which database?']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['Alice', 'Bob'], array_column(array_column($res['request']['comments'], 'author'), 'name'));
+        self::assertTrue($this->api('GET', "/api/requests/$id")['request']['can']['comment']);
+
+        $this->api('POST', "/api/requests/$id/comments", ['comment' => '   ']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', "/api/requests/$id/comments", ['comment' => str_repeat('x', 2001)]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Someone who is neither requester nor responsible cannot see or comment.
+        $this->loginAs('carol@example.com');
+        $this->api('POST', "/api/requests/$id/comments", ['comment' => 'Hi']);
+        self::assertResponseStatusCodeSame(403);
+
+        // Comments stay open after the request is decided, but not once it is deleted.
+        $this->loginAs('bob@example.com');
+        $this->api('POST', "/api/requests/$id/approve");
+        $this->api('POST', "/api/requests/$id/comments", ['comment' => 'Approved, ping me when done']);
+        self::assertResponseStatusCodeSame(201);
+        $this->loginAs('admin@example.com');
+        $this->api('DELETE', "/api/admin/requests/$id");
+        $this->api('POST', "/api/requests/$id/comments", ['comment' => 'late']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertCount(3, $this->api('GET', "/api/requests/$id")['request']['comments']);
+    }
+
     public function testAdminSoftDeletesARequest(): void
     {
         $this->loginAs('alice@example.com');

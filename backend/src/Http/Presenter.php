@@ -6,6 +6,7 @@ use App\Entity\AccessRequest;
 use App\Entity\AccessRequestEvent;
 use App\Entity\Application;
 use App\Entity\Environment;
+use App\Entity\RequestComment;
 use App\Entity\User;
 use App\Service\AccessRequestService;
 
@@ -89,10 +90,17 @@ class Presenter
                 'reject' => $this->requests->canDecide($request, $viewer),
                 'close' => $this->requests->canClose($request, $viewer),
                 'cancel' => $this->requests->canCancel($request, $viewer),
+                'comment' => $this->requests->canComment($request, $viewer),
             ],
         ];
 
         if ($withEvents) {
+            $data['comments'] = array_map(fn (RequestComment $c) => [
+                'id' => $c->getId(),
+                'author' => $this->user($c->getAuthor()),
+                'body' => $c->getBody(),
+                'createdAt' => $this->dateTime($c->getCreatedAt()),
+            ], $request->getComments()->toArray());
             $data['events'] = array_map(fn (AccessRequestEvent $e) => [
                 'id' => $e->getId(),
                 'action' => $e->getAction()->value,

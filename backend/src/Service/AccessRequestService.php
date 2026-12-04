@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\AccessRequest;
 use App\Entity\AccessRequestEvent;
+use App\Entity\RequestComment;
 use App\Entity\Responsibility;
 use App\Entity\User;
 use App\Enum\RequestAction;
@@ -23,6 +24,7 @@ class AccessRequestService
 {
     public const MAX_DESCRIPTION = 2000;
     public const MAX_NOTE = 1000;
+    public const MAX_COMMENT = 2000;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -120,6 +122,32 @@ class AccessRequestService
         $request->softDelete($actor, $this->clock->now());
         $this->log($request, $actor, RequestAction::Deleted, null);
         $this->em->flush();
+    }
+
+    /** The requester, the responsible person and admins can comment, until the request is deleted. */
+    public function canComment(AccessRequest $request, User $actor): bool
+    {
+        return !$request->isDeleted() && $this->canView($request, $actor);
+    }
+
+    public function comment(AccessRequest $request, User $actor, string $body): RequestComment
+    {
+        if (!$this->canComment($request, $actor)) {
+            throw new AccessDeniedHttpException('Only the requester or the responsible person can comment on this request.');
+        }
+        $body = trim($body);
+        if ($body === '') {
+            throw new UnprocessableEntityHttpException('Write a comment first.');
+        }
+        if (mb_strlen($body) > self::MAX_COMMENT) {
+            throw new UnprocessableEntityHttpException(sprintf('A comment is limited to %d characters.', self::MAX_COMMENT));
+        }
+
+        $comment = new RequestComment($request, $actor, $body, $this->clock->now());
+        $request->addComment($comment);
+        $this->em->flush();
+
+        return $comment;
     }
 
     public function canView(AccessRequest $request, User $actor): bool

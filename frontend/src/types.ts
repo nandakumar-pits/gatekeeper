@@ -41,6 +41,13 @@ export interface RequestEvent {
   createdAt: string
 }
 
+export interface RequestComment {
+  id: number
+  author: UserRef
+  body: string
+  createdAt: string
+}
+
 export interface AccessRequest {
   id: number
   environment: { id: number; name: string }
@@ -62,8 +69,9 @@ export interface AccessRequest {
   createdAt: string
   deletedAt: string | null
   deletedBy: UserRef | null
-  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean; delete: boolean }
+  can: { approve: boolean; reject: boolean; close: boolean; cancel: boolean; delete: boolean; comment: boolean }
   events?: RequestEvent[]
+  comments?: RequestComment[]
 }
 
 export interface CatalogEnvironment extends Environment {

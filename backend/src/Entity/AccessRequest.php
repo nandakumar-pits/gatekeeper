@@ -82,6 +82,11 @@ class AccessRequest
     #[ORM\OrderBy(['createdAt' => 'ASC', 'id' => 'ASC'])]
     private Collection $events;
 
+    /** @var Collection<int, RequestComment> */
+    #[ORM\OneToMany(targetEntity: RequestComment::class, mappedBy: 'request', cascade: ['persist'])]
+    #[ORM\OrderBy(['createdAt' => 'ASC', 'id' => 'ASC'])]
+    private Collection $comments;
+
     public function __construct(
         User $requester,
         Environment $environment,
@@ -100,6 +105,7 @@ class AccessRequest
         $this->createdAt = $now;
         $this->updatedAt = $now;
         $this->events = new ArrayCollection();
+        $this->comments = new ArrayCollection();
     }
 
     #[ORM\ManyToOne]
@@ -257,5 +263,16 @@ class AccessRequest
     public function addEvent(AccessRequestEvent $event): void
     {
         $this->events->add($event);
+    }
+
+    /** @return Collection<int, RequestComment> */
+    public function getComments(): Collection
+    {
+        return $this->comments;
+    }
+
+    public function addComment(RequestComment $comment): void
+    {
+        $this->comments->add($comment);
     }
 }
