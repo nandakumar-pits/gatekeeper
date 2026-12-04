@@ -106,6 +106,36 @@ Listen 95
 ```
 Running it more than once a day is safe: a request gets at most one reminder per day.
 
+## Deploying updates (`deploy.sh`)
+
+After the first setup above, `deploy.sh` in the project root brings a server up to date with one command:
+
+```bash
+./deploy.sh                 # deploys main
+BRANCH=release ./deploy.sh  # deploys another branch
+WEB_USER=apache ./deploy.sh # web server user for var/ (default www-data)
+```
+
+It stops at the first step that fails, and runs these in order:
+
+| Step | Command |
+| --- | --- |
+| 1. Update the code | `git pull --ff-only origin <branch>` |
+| 2. PHP dependencies | `composer install --no-dev --optimize-autoloader` |
+| 3. Autoloader | `composer dump-autoload --optimize --classmap-authoritative --no-dev` |
+| 4. Symfony cache | `php bin/console cache:clear --env=prod --no-debug` |
+| 5. Database | `php bin/console doctrine:migrations:migrate --no-interaction --env=prod` |
+| 6. Frontend dependencies | `npm install` (in `frontend/`) |
+| 7. Frontend build | `npm run build` (outputs to `backend/public/app`) |
+
+Notes:
+- It runs `php`, `composer` and `npm` from the machine it is started on, so all three must be available there. If PHP only exists in the `fairgate-web` container and Node only on the host, run the backend steps in the container and the frontend steps on the host instead (see Setup).
+- `git pull --ff-only` refuses to merge. If the server has local changes or has diverged from the remote, the script stops before changing anything else.
+- Migrations change the database. Copy `backend/var/data.db` before a deploy that adds one; the file is the whole database.
+- Run as root, the script gives `backend/var/` back to the web user afterwards. Run as a normal user, it prints the `chown` command to run, because cache files created by another user cause the "readonly database" error (see Troubleshooting).
+- `--no-dev` leaves out PHPUnit, so run the tests (see Tests) on a development machine, not on the server.
+- The first time, make sure the file is executable (`chmod +x deploy.sh`). It is stored that way in git.
+
 ## Development
 
 ```bash
